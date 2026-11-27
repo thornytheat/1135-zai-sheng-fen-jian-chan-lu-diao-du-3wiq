@@ -43,6 +43,7 @@ def parse(record):
 def ledger(raw, cutoff):
     editions = defaultdict(set)
     decisions = []
+    deferred = []
     for entry in raw:
         token = entry.get("ticket", "")
         try:
@@ -52,6 +53,7 @@ def ledger(raw, cutoff):
             continue
         if ticket.recorded > cutoff:
             decisions.append((token, TicketState.LATE))
+            deferred.append((token, ticket.lot))
         elif ticket in editions[token]:
             decisions.append((token, TicketState.DUPLICATE))
         else:
@@ -81,7 +83,9 @@ def ledger(raw, cutoff):
                 max(t.observed for t in items),
             )
         )
-    return Journal(tuple(batches), tuple(sorted(decisions)))
+    return Journal(
+        tuple(batches), tuple(sorted(decisions)), tuple(sorted(deferred))
+    )
 
 
 def by_line(journal):

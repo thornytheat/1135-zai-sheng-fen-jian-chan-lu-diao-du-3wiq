@@ -7,13 +7,27 @@ from .grade_acceptance import service as grade
 from .bunker_slots import service as store
 from .bunker_slots.load_study import exercise, rows as capacity_rows
 from .material_recovery import service as recover
+from . import blend_feed
+from .blend_feed import service as blend
+from .blend_feed.contracts import Deferred
 
 DATA = Path(__file__).resolve().parents[2] / "sample_data"
 CUT = weigh.instant("2026-11-25T11:00:00+08:00")
 FOLD = date(2026, 11, 1)
 
 
-def run(capacity=None):
+def _deferred(journal):
+    merged = {}
+    for ticket, lot in journal.deferred:
+        merged.setdefault(ticket, lot)
+    return tuple(
+        Deferred(ticket, lot, "晚到更正，仅下一班处理")
+        for ticket, lot in sorted(merged.items())
+    )
+
+
+def assemble(capacity=None, confirmations=()):
+    """Run every stage and return the workbook plus its back-blend artefacts."""
     limit = (18 if capacity is None else capacity) * 1000
     journal = weigh.read(DATA / "weighbridge_shift_north.csv", CUT)
     samples, orphans = sample.from_file(DATA / "conveyor_cut_tag_log.csv", journal.lots)
@@ -29,6 +43,44 @@ def run(capacity=None):
     registered = recover.close(classifications, allocations)
     drift = recover.material_shift(history, forecasts, CUT.date())
     balance = recover.compare_bunkers(bunkers, allocations)
+    sources, receivers, spare, deferred = blend.collect(
+        journal,
+        samples,
+        forecasts,
+        classifications,
+        allocations,
+        balance,
+        _deferred(journal),
+    )
+    sheet = blend.build(spare, sources, receivers, curves, deferred=deferred)
+    dispatch = blend_feed.Dispatch(sheet, 1)
+    for source in confirmations:
+        dispatch = blend_feed.confirm(dispatch, source)
+    return {
+        "journal": journal,
+        "samples": samples,
+        "orphans": orphans,
+        "curves": curves,
+        "forecasts": forecasts,
+        "classifications": classifications,
+        "bunkers": bunkers,
+        "allocations": allocations,
+        "registered": registered,
+        "drift": drift,
+        "balance": balance,
+        "limit": limit,
+        "sheet": sheet,
+        "dispatch": dispatch,
+    }
+
+
+def render(parts):
+    allocations = parts["allocations"]
+    registered = parts["registered"]
+    balance = parts["balance"]
+    classifications = parts["classifications"]
+    sheet = parts["sheet"]
+    dispatch = parts["dispatch"]
     final = {order.lot: order for order in allocations.events}
     rows = []
     for item in classifications:
@@ -49,6 +101,7 @@ def run(capacity=None):
         "来料批次": len(rows),
         "来料（kg）": registered.net_kg,
         "预留（kg）": allocations.used,
+        "回掺投入（kg）": sheet.released_kg,
         "可用仓容（kg）": sum(balance.values()),
     }
     return {
@@ -67,17 +120,29 @@ def run(capacity=None):
         "series": [
             {"label": item.lot, "value": item.forecast_kg} for item in classifications
         ],
+        "feed_sheet": blend.sheet_view(sheet, dispatch),
         "stages": [
-            weigh.evidence(journal),
-            sample.evidence(samples, orphans),
-            model.evidence(curves, forecasts),
+            weigh.evidence(parts["journal"]),
+            sample.evidence(parts["samples"], parts["orphans"]),
+            model.evidence(parts["curves"], parts["forecasts"]),
             grade.evidence(classifications),
             {
                 **store.evidence(allocations),
                 "班次额度试算": capacity_rows(
-                    exercise(classifications, bunkers, [1000, limit, 100000])
+                    exercise(
+                        classifications, parts["bunkers"], [1000, parts["limit"], 100000]
+                    )
                 ),
             },
-            recover.evidence(registered, drift, balance),
+            recover.evidence(registered, parts["drift"], balance),
         ],
     }
+
+
+
+def run(capacity=None, confirmed=()):
+    """Full workbook including the back-blend feed sheet as a seventh stage."""
+    parts = assemble(capacity, confirmed)
+    result = render(parts)
+    result["stages"].append(blend.sheet_evidence(parts["sheet"], parts["dispatch"]))
+    return result

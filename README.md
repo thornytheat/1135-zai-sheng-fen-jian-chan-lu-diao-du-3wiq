@@ -18,12 +18,14 @@ docker compose up --build -d
 - 分级验收 `grade_acceptance`
 - 仓位分派 `bunker_slots`
 - 磅单结转 `material_recovery`
+- 回掺投料单 `blend_feed`
 
 ## 查看运行结果
 
 - `GET /api/overview` 返回默认运行及其指纹。
 - `POST /api/scenario` 接收 `{"capacity": 3}`。入口接受 1–100 的整数，应用样例时使用该业务额度。
-- `GET /api/stages/material_recovery` 查看该环节的独立证据，支持 `?capacity=3`。
+- `POST /api/feed_sheet/confirm` 接收 `{"capacity": 3, "sources": ["P-255"]}`，确认来源批进入当班回掺投料单；同一来源重复确认不重复计入。
+- `GET /api/stages/material_recovery` 查看该环节的独立证据，支持 `?capacity=3`；`GET /api/stages/blend_feed` 查看回掺投料单证据。
 
 ```sh
 docker compose exec -T app python -m sortyield.delivery evaluate --capacity 3

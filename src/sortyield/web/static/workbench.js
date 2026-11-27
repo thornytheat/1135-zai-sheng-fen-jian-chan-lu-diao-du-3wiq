@@ -126,6 +126,17 @@ function renderEvidence() {
     }
 }
 
+function renderFeedSheet(sheet) {
+    if (!sheet) return;
+    byId('feed-summary').textContent =
+        `${sheet.summary} · 确认投入 ${text(sheet['确认投入（kg）'])} kg · 版本 v${sheet.version}`;
+    renderTable(byId('feed-rows'), sheet.records || [], {
+        '来源批': '来源批', '材质': '材质', '原磅单（kg）': '原磅单（kg）',
+        '投入量（kg）': '投入量（kg）', '未分配（kg）': '未分配（kg）',
+        '残渣（kg）': '残渣（kg）', '状态': '状态', '说明': '说明'
+    });
+}
+
 function render(snapshot) {
     active = snapshot;
     selectedRow = null;
@@ -133,6 +144,7 @@ function render(snapshot) {
     byId('run-id').textContent = snapshot.run_id;
     byId('export').disabled = false;
     renderMetrics(snapshot.metrics);
+    renderFeedSheet(snapshot.feed_sheet);
     renderRows();
     renderEvidence();
     const chart = byId('chart');

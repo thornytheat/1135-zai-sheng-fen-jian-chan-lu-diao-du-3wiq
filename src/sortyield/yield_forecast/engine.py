@@ -96,24 +96,39 @@ def per_polymer(history, fold, cutoff):
     return curves
 
 
-def predict(lot, audit, curve):
-    if curve is None or not audit.approved_samples:
-        return Estimate(lot.lot, None, None, None, lot.material, "缺足量抽检或拟合记录")
-    vector = model_vector(lot.kg, audit.impurity, audit.moisture, lot.line)
+SUPPORT = 2.5
+
+
+def assess(vector, curve, lot="", material="", support=SUPPORT):
+    """Score one feature vector, refusing to invent numbers outside support.
+
+    The same rule guards ordinary lots and back-blended mixtures: a point that
+    sits further than ``support`` frozen scales from the training box has no
+    defensible interval, so the caller gets an explicit ``None`` instead.
+    """
+    if curve is None:
+        return Estimate(lot, None, None, None, material, "缺足量抽检或拟合记录")
     distance = max(
         max(low - x, x - high, 0) / sd
         for x, (low, high), sd in zip(vector, curve.limits, curve.scale, strict=True)
     )
-    if distance > 2.5:
-        return Estimate(lot.lot, None, None, None, curve.material, "料批超出训练支撑")
+    if distance > support:
+        return Estimate(lot, None, None, None, curve.material, "料批超出训练支撑")
     score = clipped_prediction(
         vector, curve.center, curve.scale, curve.params, curve.rate
     )
     return Estimate(
-        lot.lot,
+        lot,
         score,
         max(0, score - curve.loss_radius),
         min(1, score + curve.loss_radius),
         curve.material,
         "已估算",
     )
+
+
+def predict(lot, audit, curve):
+    if curve is None or not audit.approved_samples:
+        return Estimate(lot.lot, None, None, None, lot.material, "缺足量抽检或拟合记录")
+    vector = model_vector(lot.kg, audit.impurity, audit.moisture, lot.line)
+    return assess(vector, curve, lot.lot, lot.material)

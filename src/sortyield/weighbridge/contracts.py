@@ -50,6 +50,7 @@ class Lot:
 class Journal:
     lots: tuple[Lot, ...]
     decisions: tuple[tuple[str, TicketState], ...]
+    deferred: tuple[tuple[str, str], ...] = ()
 
     @property
     def total(self):

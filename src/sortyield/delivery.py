@@ -20,19 +20,19 @@ MODULES = (
     ("grade_acceptance", "分级验收"),
     ("bunker_slots", "仓位分派"),
     ("material_recovery", "磅单结转"),
+    ("blend_feed", "回掺投料单"),
 )
 application = Flask(
     __name__, static_folder="web/static", template_folder="web/templates"
 )
 application.config["MAX_CONTENT_LENGTH"] = 8192
 application.json.sort_keys = False
-application.json.sort_keys = False
 _initial_snapshot = None
 _initial_lock = Lock()
 
 
-def snapshot(capacity=None):
-    business_result = run(capacity)
+def snapshot(capacity=None, confirmed=()):
+    business_result = run(capacity, confirmed)
     business_result["stages"] = annotate(business_result["stages"])
     if len(business_result["stages"]) != len(MODULES):
         raise RuntimeError("运行证据缺少业务环节")
@@ -85,6 +85,33 @@ def scenario():
     return jsonify(snapshot(capacity))
 
 
+def parse_sources(value):
+    if not isinstance(value, list) or len(value) > 200 or not all(
+        isinstance(item, str) and len(item.strip()) <= 32 for item in value
+    ):
+        raise ValueError("确认来源须为料批编号数组")
+    return tuple(dict.fromkeys(item.strip() for item in value if item.strip()))
+
+
+@application.post("/api/feed_sheet/confirm")
+def confirm_feed():
+    """Confirm whole source lots onto the current shift's feed sheet.
+
+    Confirmation is idempotent: re-sending the same lot keeps its mass in the
+    sheet exactly once, so a retry after a dropped response is safe.
+    """
+    try:
+        body = request.get_json()
+        if not isinstance(body, dict) or set(body) != {"capacity", "sources"}:
+            raise ValueError("请提交 capacity 与 sources")
+        capacity = parse_capacity(body["capacity"])
+        sources = parse_sources(body["sources"])
+        result = snapshot(capacity, confirmed=sources)
+    except (BadRequest, UnsupportedMediaType, ValueError) as error:
+        return jsonify(code="INVALID_SCENARIO", message=str(error)), 400
+    return jsonify(result)
+
+
 @application.get("/api/stages/<module>")
 def stage_evidence(module):
     positions = {slug: index for index, (slug, _) in enumerate(MODULES)}
@@ -97,7 +124,7 @@ def stage_evidence(module):
             if raw_capacity is None
             else snapshot(parse_capacity(int(raw_capacity)))
         )
-    except ValueError:
+    except (TypeError, ValueError):
         return jsonify(
             code="INVALID_SCENARIO", message="请输入 1 到 100 之间的整数"
         ), 400

@@ -4,6 +4,7 @@ from .yield_forecast import diagnostics as yield_forecast
 from .grade_acceptance import diagnostics as grade_acceptance
 from .bunker_slots import diagnostics as bunker_slots
 from .material_recovery import diagnostics as material_recovery
+from .blend_feed import diagnostics as blend_feed
 
 PROJECTIONS = (
     weighbridge,
@@ -12,6 +13,7 @@ PROJECTIONS = (
     grade_acceptance,
     bunker_slots,
     material_recovery,
+    blend_feed,
 )
 TITLES = (
     "产线入料量",
@@ -20,6 +22,7 @@ TITLES = (
     "分等级出料",
     "仓位保留量",
     "残料集中度",
+    "回掺投入量",
 )
 
 

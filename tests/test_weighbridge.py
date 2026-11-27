@@ -42,6 +42,16 @@ def test_late_correction_keeps_prior_as_of():
     assert result.total == 2125 and result.decisions[-1][1] == TicketState.LATE
 
 
+def test_late_correction_is_listed_for_the_next_shift_only():
+    # A correction recorded after the cut is deferred, never folded in now.
+    result = ledger(
+        [ticket(), ticket(edition="2", recorded="2026-11-25T00:00:00Z")], CUT
+    )
+    assert result.deferred == (("T-009", "L10"),)
+    accepted = [token for token, state in result.decisions if state == TicketState.ACCEPTED]
+    assert accepted == ["T-009"]
+
+
 def test_copies_do_not_create_another_ticket():
     result = ledger([ticket(), ticket()], CUT)
     assert result.total == 2125

@@ -3,10 +3,10 @@ from sortyield.pipeline import run
 
 def test_batch_reports_damaged_samples_and_capacity_tradeoff():
     limited, expanded = run(1), run(100)
-    assert len(limited["rows"]) == 18 and len(limited["stages"]) == 6
+    assert len(limited["rows"]) == 18 and len(limited["stages"]) == 7
     assert limited["metrics"]["预留（kg）"] < expanded["metrics"]["预留（kg）"]
     assert limited["stages"][1]["未匹配样本"] == ("T-orphan",)
-    for record in expanded["stages"][-1]["records"]:
+    for record in expanded["stages"][5]["records"]:
         assert (
             record["来料（kg）"]
             == record["预留（kg）"]

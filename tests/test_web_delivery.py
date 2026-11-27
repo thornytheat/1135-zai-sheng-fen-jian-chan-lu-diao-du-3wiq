@@ -52,3 +52,39 @@ def test_large_request_returns_structured_error():
     )
     assert response.status_code == 413
     assert response.get_json()["code"] == "REQUEST_TOO_LARGE"
+
+
+def test_feed_sheet_confirm_is_idempotent():
+    client = application.test_client()
+    first = client.post(
+        "/api/feed_sheet/confirm", json={"capacity": 18, "sources": ["P-255"]}
+    )
+    assert first.status_code == 200
+    once = first.get_json()["feed_sheet"]
+    twice = client.post(
+        "/api/feed_sheet/confirm",
+        json={"capacity": 18, "sources": ["P-255", "P-255"]},
+    ).get_json()["feed_sheet"]
+    assert once["确认投入（kg）"] == twice["确认投入（kg）"]
+    assert twice["确认来源批"] == ["P-255"]
+
+
+def test_feed_sheet_confirm_rejects_bad_payload():
+    client = application.test_client()
+    for data in (
+        {"capacity": 18},
+        {"capacity": 18, "sources": "P-255"},
+        {"capacity": True, "sources": ["P-255"]},
+        {"capacity": 18, "sources": [1]},
+    ):
+        response = client.post("/api/feed_sheet/confirm", json=data)
+        assert response.status_code == 400
+        assert response.get_json()["code"] == "INVALID_SCENARIO"
+
+
+def test_blend_feed_stage_matches_the_overview_sheet():
+    client = application.test_client()
+    overview = client.get("/api/overview").get_json()
+    stage = client.get("/api/stages/blend_feed").get_json()
+    assert stage["凭证"] == overview["feed_sheet"]["凭证"]
+    assert len(stage["records"]) == len(overview["feed_sheet"]["records"])
